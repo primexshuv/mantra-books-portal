@@ -133,7 +133,7 @@ export default function AuthModal({ onSuccess }: { onSuccess?: () => void }) {
             required
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="e.g. shuvgiri23"
+            placeholder="e.g. PRIMW_69"
             className="w-full rounded-lg border border-amber-500/20 bg-black/30 px-3 py-2.5 text-sm outline-none focus:border-amber-400"
           />
         </div>
