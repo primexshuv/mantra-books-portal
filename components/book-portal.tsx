@@ -30,7 +30,57 @@ export default function BookPortal() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [showAuth, setShowAuth] = useState(false);
 
+  // Reader & Auto Audio (TTS) states
+  const [readingBook, setReadingBook] = useState<Book | null>(null);
+  const [speakingBookId, setSpeakingBookId] = useState<string | null>(null);
+  const [fontSize, setFontSize] = useState<number>(18);
+
   const isAdmin = user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+
+  const stopAudio = useCallback(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingBookId(null);
+  }, []);
+
+  const toggleAudio = useCallback(
+    (book: Book) => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        alert("Aapke browser mein Audio/TTS supported nahi hai.");
+        return;
+      }
+
+      if (speakingBookId === book.id) {
+        stopAudio();
+        return;
+      }
+
+      const textToRead = book.content_text?.trim();
+      if (!textToRead) {
+        alert("Is book ke liye readable audio text abhi available nahi hai.");
+        return;
+      }
+
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(textToRead);
+      const lang = book.language.toLowerCase();
+      utterance.lang =
+        lang.includes("hindi") || lang.includes("sanskrit")
+          ? "hi-IN"
+          : lang.includes("marathi")
+            ? "mr-IN"
+            : "en-IN";
+      utterance.rate = 0.92;
+
+      utterance.onend = () => setSpeakingBookId(null);
+      utterance.onerror = () => setSpeakingBookId(null);
+
+      setSpeakingBookId(book.id);
+      window.speechSynthesis.speak(utterance);
+    },
+    [speakingBookId, stopAudio]
+  );
 
   const loadBooks = useCallback(async () => {
     if (!supabase) return;
@@ -65,22 +115,22 @@ export default function BookPortal() {
 
     return () => {
       listener.subscription.unsubscribe();
+      stopAudio();
     };
-  }, [supabase, loadBooks]);
+  }, [supabase, loadBooks, stopAudio]);
 
   async function handleLogout() {
     if (!supabase) return;
+    stopAudio();
     await supabase.auth.signOut();
     setUser(null);
   }
 
-  // Categories list dynamically books se banegi
   const categories = useMemo(() => {
     const unique = new Set(books.map((b) => b.category || "Other"));
     return ["All", ...Array.from(unique)];
   }, [books]);
 
-  // Search & Category filter
   const filteredBooks = useMemo(() => {
     return books.filter((b) => {
       const matchCategory =
@@ -96,7 +146,6 @@ export default function BookPortal() {
     });
   }, [books, search, selectedCategory]);
 
-  // Display username (email se @gmail.com hata kar dikhayega)
   const displayName =
     (user?.user_metadata?.username as string | undefined) ||
     user?.email?.split("@")[0] ||
@@ -146,13 +195,12 @@ export default function BookPortal() {
 
       {/* Main Content */}
       <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
-        {/* Hero / Search */}
         <section className="space-y-4 text-center sm:text-left">
           <h1 className="text-2xl font-black text-amber-200 sm:text-4xl">
             Dainik Paath, Mantras & Study Books
           </h1>
           <p className="max-w-2xl text-sm text-amber-100/65">
-            Shuddh Devanagari paath, saral Hindi arth, aur zaroori PDF books ek hi jagah.
+            Shuddh Devanagari paath, saral Hindi arth, auto audio (Listen), aur zaroori PDF books ek hi jagah.
           </p>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -165,7 +213,6 @@ export default function BookPortal() {
             />
           </div>
 
-          {/* Category Filter Chips */}
           {categories.length > 1 && (
             <div className="flex flex-wrap gap-2 pt-1">
               {categories.map((cat) => (
@@ -197,60 +244,150 @@ export default function BookPortal() {
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredBooks.map((book) => (
-                <article
-                  key={book.id}
-                  className="flex flex-col justify-between rounded-2xl border border-amber-500/15 bg-[#1b1410] p-5 transition hover:border-amber-400/40"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-                      <span className="rounded-full bg-amber-500/10 px-2.5 py-0.5 text-amber-300">
-                        {book.category}
-                      </span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 ${
-                          book.is_free
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : "bg-amber-500/15 text-amber-300"
-                        }`}
-                      >
-                        {book.is_free ? "FREE" : "PAID"}
-                      </span>
+              {filteredBooks.map((book) => {
+                const hasAudioText = Boolean(book.content_text?.trim());
+                const isSpeaking = speakingBookId === book.id;
+
+                return (
+                  <article
+                    key={book.id}
+                    className="flex flex-col justify-between rounded-2xl border border-amber-500/15 bg-[#1b1410] p-5 transition hover:border-amber-400/40"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                        <span className="rounded-full bg-amber-500/10 px-2.5 py-0.5 text-amber-300">
+                          {book.category}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 ${
+                            book.is_free
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : "bg-amber-500/15 text-amber-300"
+                          }`}
+                        >
+                          {book.is_free ? "FREE" : "PAID"}
+                        </span>
+                      </div>
+
+                      <h2 className="text-base font-black text-amber-100">
+                        {book.title}
+                      </h2>
+                      <p className="text-xs text-amber-200/50">{book.language}</p>
+                      {book.description && (
+                        <p className="line-clamp-3 text-xs leading-relaxed text-amber-100/70">
+                          {book.description}
+                        </p>
+                      )}
                     </div>
 
-                    <h2 className="text-base font-black text-amber-100">
-                      {book.title}
-                    </h2>
-                    <p className="text-xs text-amber-200/50">{book.language}</p>
-                    {book.description && (
-                      <p className="line-clamp-3 text-xs leading-relaxed text-amber-100/70">
-                        {book.description}
-                      </p>
-                    )}
-                  </div>
+                    <div className="mt-5 flex flex-col gap-2">
+                      {hasAudioText && (
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => toggleAudio(book)}
+                            className={`flex-1 rounded-lg px-3 py-2 text-xs font-black transition ${
+                              isSpeaking
+                                ? "bg-rose-500 text-white hover:bg-rose-400"
+                                : "border border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                            }`}
+                          >
+                            {isSpeaking ? "⏹ Stop Audio" : "🎧 Listen"}
+                          </button>
+                          <button
+                            onClick={() => setReadingBook(book)}
+                            className="flex-1 rounded-lg border border-amber-500/25 px-3 py-2 text-xs font-bold text-amber-100 hover:bg-amber-500/10"
+                          >
+                            📖 Read Text
+                          </button>
+                        </div>
+                      )}
 
-                  <div className="mt-5 flex gap-2">
-                    {book.pdf_url ? (
-                      <a
-                        href={book.pdf_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex-1 rounded-lg bg-amber-500 py-2.5 text-center text-xs font-black text-stone-950 hover:bg-amber-400"
-                      >
-                        Open / Download PDF ↗
-                      </a>
-                    ) : (
-                      <span className="flex-1 rounded-lg border border-amber-500/20 py-2.5 text-center text-xs text-amber-200/50">
-                        PDF Coming Soon
-                      </span>
-                    )}
-                  </div>
-                </article>
-              ))}
+                      {book.pdf_url ? (
+                        <a
+                          href={book.pdf_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-full rounded-lg bg-amber-500 py-2.5 text-center text-xs font-black text-stone-950 hover:bg-amber-400"
+                        >
+                          Open / Download PDF ↗
+                        </a>
+                      ) : !hasAudioText ? (
+                        <span className="w-full rounded-lg border border-amber-500/20 py-2.5 text-center text-xs text-amber-200/50">
+                          Content Coming Soon
+                        </span>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
       </main>
+
+      {/* Readable Text + Audio Popup Modal */}
+      {readingBook && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl border border-amber-500/25 bg-[#1b1410] p-5 text-amber-50 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-amber-500/15 pb-3">
+              <div>
+                <h2 className="text-lg font-black text-amber-300">
+                  {readingBook.title}
+                </h2>
+                <p className="text-xs text-amber-200/60">
+                  {readingBook.category} · {readingBook.language}
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  stopAudio();
+                  setReadingBook(null);
+                }}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-500/30 text-sm font-bold text-amber-200 hover:bg-amber-500 hover:text-stone-950"
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs">
+              <button
+                onClick={() => toggleAudio(readingBook)}
+                className={`rounded-lg px-4 py-2 font-black transition ${
+                  speakingBookId === readingBook.id
+                    ? "bg-rose-500 text-white hover:bg-rose-400"
+                    : "bg-amber-500 text-stone-950 hover:bg-amber-400"
+                }`}
+              >
+                {speakingBookId === readingBook.id ? "⏹ Stop Audio" : "🎧 Listen Now"}
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setFontSize((s) => Math.max(14, s - 2))}
+                  className="rounded border border-amber-500/30 px-2.5 py-1 font-bold text-amber-200"
+                >
+                  A-
+                </button>
+                <span className="text-amber-200/70">{fontSize}px</span>
+                <button
+                  onClick={() => setFontSize((s) => Math.min(32, s + 2))}
+                  className="rounded border border-amber-500/30 px-2.5 py-1 font-bold text-amber-200"
+                >
+                  A+
+                </button>
+              </div>
+            </div>
+
+            <div
+              className="flex-1 overflow-y-auto whitespace-pre-wrap rounded-xl border border-amber-500/15 bg-black/25 p-4 leading-relaxed text-amber-50"
+              style={{ fontSize: `${fontSize}px` }}
+            >
+              {readingBook.content_text}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Login / Sign Up Modal Popup */}
       {showAuth && (
