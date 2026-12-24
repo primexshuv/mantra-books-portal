@@ -3,10 +3,10 @@
 import { FormEvent, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 
-type Mode = "login" | "signup" | "forgot";
+type Mode = "login" | "signup";
 
-// Helper: agar user ne @ nahi likha to automatically @gmail.com laga dega
-const toGmail = (input: string) => {
+// Helper: user ko sirf username dalna hai, backend mein @gmail.com lag jayega
+const toInternalEmail = (input: string) => {
   const clean = input.trim().toLowerCase();
   if (clean.includes("@")) return clean;
   return `${clean.replace(/[^a-z0-9._-]/g, "")}@gmail.com`;
@@ -35,7 +35,7 @@ export default function AuthModal({ onSuccess }: { onSuccess?: () => void }) {
       return;
     }
 
-    const email = toGmail(cleanUser);
+    const email = toInternalEmail(cleanUser);
 
     if (mode === "signup") {
       const { data, error } = await supabase.auth.signUp({
@@ -68,48 +68,27 @@ export default function AuthModal({ onSuccess }: { onSuccess?: () => void }) {
       return;
     }
 
-    if (mode === "login") {
-      const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+    // Login
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
 
-      if (error) {
-        setErr("Galat username ya password!");
-        setBusy(false);
-        return;
-      }
-
+    if (error) {
+      setErr("Galat username ya password!");
       setBusy(false);
-      if (onSuccess) onSuccess();
-      else window.location.reload();
       return;
     }
 
-    if (mode === "forgot") {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password`,
-      });
-
-      if (error) {
-        setErr(error.message);
-        setBusy(false);
-        return;
-      }
-
-      setMsg(`Password reset link ${email} par bhej diya gaya hai!`);
-      setBusy(false);
-    }
+    setBusy(false);
+    if (onSuccess) onSuccess();
+    else window.location.reload();
   }
 
   return (
     <div className="w-full max-w-sm rounded-2xl border border-amber-500/20 bg-[#1b1410] p-6 text-amber-50 shadow-xl">
       <h2 className="text-center text-xl font-black text-amber-300">
-        {mode === "login"
-          ? "Login Karein"
-          : mode === "signup"
-            ? "Naya Account Banayein"
-            : "Password Reset"}
+        {mode === "login" ? "Login Karein" : "Naya Account Banayein"}
       </h2>
 
       {msg && (
@@ -133,27 +112,25 @@ export default function AuthModal({ onSuccess }: { onSuccess?: () => void }) {
             required
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="e.g. PRIMW_69"
+            placeholder="Enter your username"
             className="w-full rounded-lg border border-amber-500/20 bg-black/30 px-3 py-2.5 text-sm outline-none focus:border-amber-400"
           />
         </div>
 
-        {mode !== "forgot" && (
-          <div>
-            <label className="mb-1 block text-xs text-amber-200/80">
-              Password
-            </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 6 characters"
-              className="w-full rounded-lg border border-amber-500/20 bg-black/30 px-3 py-2.5 text-sm outline-none focus:border-amber-400"
-            />
-          </div>
-        )}
+        <div>
+          <label className="mb-1 block text-xs text-amber-200/80">
+            Password
+          </label>
+          <input
+            type="password"
+            required
+            minLength={6}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Minimum 6 characters"
+            className="w-full rounded-lg border border-amber-500/20 bg-black/30 px-3 py-2.5 text-sm outline-none focus:border-amber-400"
+          />
+        </div>
 
         <button
           type="submit"
@@ -164,41 +141,24 @@ export default function AuthModal({ onSuccess }: { onSuccess?: () => void }) {
             ? "Please wait..."
             : mode === "login"
               ? "Login"
-              : mode === "signup"
-                ? "Create Account"
-                : "Send Reset Link"}
+              : "Create Account"}
         </button>
       </form>
 
-      <div className="mt-4 flex flex-col items-center gap-2 text-xs text-amber-200/70">
-        {mode === "login" && (
-          <>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("forgot");
-                setErr("");
-                setMsg("");
-              }}
-              className="hover:text-amber-300"
-            >
-              Forgot Password?
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("signup");
-                setErr("");
-                setMsg("");
-              }}
-              className="font-bold text-amber-400 hover:underline"
-            >
-              Naya account banayein →
-            </button>
-          </>
-        )}
-
-        {mode !== "login" && (
+      <div className="mt-4 flex justify-center text-xs text-amber-200/70">
+        {mode === "login" ? (
+          <button
+            type="button"
+            onClick={() => {
+              setMode("signup");
+              setErr("");
+              setMsg("");
+            }}
+            className="font-bold text-amber-400 hover:underline"
+          >
+            Naya account banayein →
+          </button>
+        ) : (
           <button
             type="button"
             onClick={() => {
